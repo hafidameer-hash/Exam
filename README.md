@@ -27,7 +27,7 @@ Aplikasi Android (Kotlin + Jetpack Compose + Material 3) untuk memilih area laya
 ## Build Lokal
 
 ### Prasyarat
-- JDK 17
+- JDK 21 (diperlukan oleh Robolectric 4.16.1 untuk menjalankan unit test Android API 36)
 - Android SDK (API 37 untuk `compileSdk`/`targetSdk`, `minSdk 30`)
 
 ### Siapkan `debug.keystore`
