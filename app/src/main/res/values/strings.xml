@@ -1,0 +1,78 @@
+<resources>
+    <string name="app_name">ScanMelayang</string>
+    <string name="accessibility_service_description">ScanMelayang hanya mengambil tangkapan layar di memori ketika Anda menekan tombol Scan pada panel tepi. Gambar tidak disimpan ke galeri dan tidak ada pemindaian latar belakang. Pembacaan teks berjalan di perangkat memakai ML Kit.</string>
+
+    <!-- Navigasi Utama -->
+    <string name="nav_home">Beranda</string>
+    <string name="nav_ai">AI Cepat</string>
+    <string name="nav_settings">Panel</string>
+    <string name="nav_guide">Panduan</string>
+
+    <!-- Status Layanan -->
+    <string name="service_status_active">Layanan Aksesibilitas Aktif</string>
+    <string name="service_status_inactive">Layanan Aksesibilitas Belum Aktif</string>
+    <string name="service_status_active_desc">Pegangan panel tepi siap digunakan di layar mana pun tanpa izin SYSTEM_ALERT_WINDOW.</string>
+    <string name="service_status_inactive_desc">Aktifkan ScanMelayang di Setelan Aksesibilitas agar panel tepi dan zona scan dapat muncul.</string>
+    <string name="btn_open_accessibility">Buka Aksesibilitas</string>
+    <string name="btn_open_app_info">Buka Info Aplikasi</string>
+    <string name="btn_test_scan">Uji Panel Tepi</string>
+
+    <!-- Tindakan Panel Tepi -->
+    <string name="action_scan_google">Scan Google</string>
+    <string name="action_scan_copy">Scan Teks</string>
+    <string name="action_google_ai">Google AI</string>
+    <string name="action_chatgpt">ChatGPT</string>
+    <string name="action_gemini_ai">AI Gemini</string>
+    <string name="action_settings">Pengaturan</string>
+
+    <!-- Zona Scan & OCR -->
+    <string name="zone_title">Geser &amp; ubah ukuran kotak scan</string>
+    <string name="btn_find_out">Cari Tahu</string>
+    <string name="btn_cancel">Batal</string>
+    <string name="btn_next_close">Next</string>
+    <string name="btn_send_to_lens">Kirim ke Google Lens</string>
+    <string name="btn_close">Tutup</string>
+    <string name="btn_copy">Salin</string>
+    <string name="btn_share">Bagikan</string>
+    <string name="btn_open_browser">Buka di browser</string>
+    <string name="btn_retry">Coba Lagi</string>
+    <string name="ocr_no_text_title">Tidak ada teks terdeteksi</string>
+    <string name="ocr_no_text_desc">Potongan zona ini tampaknya berisi gambar, ikon, atau simbol tanpa teks yang jelas. Anda dapat mengirim potongan sementara ini ke Google Lens.</string>
+    <string name="ocr_secure_screen">Layar ini dilindungi (FLAG_SECURE) sehingga tidak bisa di-scan. ScanMelayang menghormati perlindungan sistem dan tidak mencoba menembusnya.</string>
+    <string name="ocr_screenshot_failed">Gagal mengambil tangkapan layar sementara. Pastikan layanan aksesibilitas aktif lalu coba lagi.</string>
+    <string name="ocr_edit_title">Periksa Teks Hasil Scan</string>
+    <string name="ocr_edit_hint">Edit teks di sini sebelum dikirim…</string>
+    <string name="ocr_copied">Teks disalin ke clipboard</string>
+    <string name="chatgpt_clipboard_note">Teks juga disalin ke clipboard. Jika login ditolak di jendela ini, ketuk Buka di browser lalu tempel.</string>
+    <string name="offline_title">Tidak ada koneksi internet</string>
+    <string name="offline_desc">Sambungkan Wi-Fi atau data seluler untuk memuat hasil pencarian di jendela mengambang.</string>
+
+    <!-- AI Cepat -->
+    <string name="ai_tab_title">AI Cepat &amp; Riset</string>
+    <string name="ai_mode_search">Cari Web (Search)</string>
+    <string name="ai_mode_think">Berpikir Mendalam</string>
+    <string name="ai_prompt_hint">Tulis pertanyaan atau teks hasil scan…</string>
+    <string name="ai_send">Kirim ke Gemini</string>
+    <string name="ai_sources_title">Sumber Web</string>
+    <string name="ai_empty_title">Siap membantu memahami isi layar</string>
+    <string name="ai_empty_desc">Pilih Cari Web untuk info terbaru dengan Google Search Grounding, atau Berpikir Mendalam untuk analisis soal &amp; masalah kompleks.</string>
+
+    <!-- Pengaturan Panel -->
+    <string name="settings_title">Kustomisasi Panel Tepi</string>
+    <string name="settings_handle_visible">Tampilkan pegangan tepi</string>
+    <string name="settings_side">Sisi Layar</string>
+    <string name="settings_side_left">Kiri</string>
+    <string name="settings_side_right">Kanan</string>
+    <string name="settings_pos_y">Posisi Vertikal</string>
+    <string name="settings_handle_height">Tinggi Pegangan</string>
+    <string name="settings_handle_width">Ketebalan Pegangan</string>
+    <string name="settings_handle_alpha">Transparansi Pegangan</string>
+    <string name="settings_reset_window">Reset Posisi Jendela WebView</string>
+    <string name="settings_window_reset_done">Posisi dan ukuran jendela mengambang direset ke bawaan.</string>
+
+    <!-- Panduan & Privasi -->
+    <string name="guide_title">Panduan Izin &amp; Privasi</string>
+    <string name="guide_restricted_title">Android 13+: Membuka &quot;Setelan Terbatas&quot;</string>
+    <string name="guide_privacy_title">Penjelasan Jujur Data yang Dibaca</string>
+    <string name="guide_checklist_title">Daftar Uji di HP</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "ScanMelayang",
+  "description": "Pemindai layar mengambang dengan AccessibilityService, OCR ML Kit on-device, panel tepi cepat, jendela WebView mengambang, serta fitur AI Gemini Search Grounding dan High Thinking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
