@@ -10,15 +10,18 @@ import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import com.example.data.AiBridge
+import com.example.data.AiProvider
+import com.example.data.AiProviderCatalog
+import com.example.data.AppearanceSettings
 import com.example.data.ScanTarget
 
 /**
  * Menampilkan kartu overlay untuk:
- * 1) Meninjau & mengedit teks hasil OCR sebelum dikirim,
+ * 1) Meninjau & mengedit teks hasil OCR sebelum dikirim ke Google atau daftar AI (Claude, DeepSeek, dll. + kustom),
  * 2) Menawarkan kirim potongan gambar sementara ke Google Lens saat teks kosong,
  * 3) Menampilkan pesan ramah untuk layar dilindungi FLAG_SECURE atau error.
  */
@@ -26,12 +29,17 @@ class OcrResultOverlayController(
     private val context: Context,
     private val windowManager: WindowManager,
     private val onSendToWebView: (ScanTarget, String) -> Unit,
-    private val onSendToGemini: (String, String) -> Unit,
+    private val onOpenAiHub: (String) -> Unit,
     private val onScanAgain: (ScanTarget) -> Unit,
     private val onDismissed: () -> Unit,
 ) {
     private var currentOverlay: FrameLayout? = null
     private var heldLensBitmap: Bitmap? = null
+    private var aiProviders: List<AiProvider> = AiProviderCatalog.builtInProviders
+
+    fun applyAiProviders(providers: List<AiProvider>) {
+        aiProviders = providers
+    }
 
     fun showEditableText(target: ScanTarget, initialText: String) {
         dismiss(recycleBitmap = true)
@@ -50,7 +58,7 @@ class OcrResultOverlayController(
         )
         card.addView(
             TextView(context).apply {
-                text = "Teks dibaca di perangkat (ML Kit). Edit bila perlu sebelum dikirim."
+                text = "Teks dibaca di perangkat (ML Kit). Edit bila perlu lalu pilih tujuan."
                 setTextColor(OverlayUiHelper.COLOR_TEXT_SECONDARY)
                 textSize = 12f
                 setPadding(0, OverlayUiHelper.dp(context, 4f), 0, OverlayUiHelper.dp(context, 12f))
@@ -91,6 +99,8 @@ class OcrResultOverlayController(
             ),
         )
 
+        val currentQuery: () -> String = { editText.text?.toString()?.trim().orEmpty() }
+
         // Baris tombol aksi utama sesuai target
         val primaryRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -98,10 +108,8 @@ class OcrResultOverlayController(
             setPadding(0, OverlayUiHelper.dp(context, 12f), 0, 0)
         }
 
-        val currentQuery: () -> String = { editText.text?.toString()?.trim().orEmpty() }
-
         when (target) {
-            ScanTarget.COPY_SHARE -> {
+            ScanTarget.CopyShare -> {
                 primaryRow.addView(
                     makeButton("Salin", OverlayUiHelper.COLOR_CYAN, OverlayUiHelper.COLOR_DARK_TEXT) {
                         val q = currentQuery()
@@ -121,35 +129,14 @@ class OcrResultOverlayController(
                 )
             }
 
-            ScanTarget.GEMINI_AI -> {
-                primaryRow.addView(
-                    makeButton("Cari Web AI", OverlayUiHelper.COLOR_CYAN, OverlayUiHelper.COLOR_DARK_TEXT) {
-                        val q = currentQuery()
-                        if (q.isNotEmpty()) {
-                            dismiss(recycleBitmap = true)
-                            onSendToGemini(q, AiBridge.MODE_SEARCH)
-                        }
-                    },
-                    weightParams(marginEndDp = 8f),
-                )
-                primaryRow.addView(
-                    makeButton("Berpikir Dalam", OverlayUiHelper.COLOR_VIOLET, OverlayUiHelper.COLOR_DARK_TEXT) {
-                        val q = currentQuery()
-                        if (q.isNotEmpty()) {
-                            dismiss(recycleBitmap = true)
-                            onSendToGemini(q, AiBridge.MODE_THINK)
-                        }
-                    },
-                    weightParams(),
-                )
-            }
-
-            ScanTarget.GOOGLE, ScanTarget.GOOGLE_AI, ScanTarget.CHATGPT -> {
+            ScanTarget.Google, ScanTarget.GoogleAi, is ScanTarget.Ai -> {
+                val btnBg = if (target is ScanTarget.Ai) target.provider.accentArgb else OverlayUiHelper.COLOR_CYAN
+                val btnText = AppearanceSettings.readableTextOn(btnBg)
                 primaryRow.addView(
                     makeButton(
                         label = "Kirim ke ${target.label.replace("Scan ", "")}",
-                        bgColor = OverlayUiHelper.COLOR_CYAN,
-                        textColor = OverlayUiHelper.COLOR_DARK_TEXT,
+                        bgColor = btnBg,
+                        textColor = btnText,
                     ) {
                         val q = currentQuery()
                         if (q.isNotEmpty()) {
@@ -163,13 +150,80 @@ class OcrResultOverlayController(
         }
         card.addView(primaryRow)
 
+        // Baris pintasan horizontal untuk kirim langsung ke Claude, DeepSeek, ChatGPT, Perplexity, & AI kustom
+        val quickAiList = aiProviders
+            .filter { it.enabledInPanel }
+            .ifEmpty { aiProviders.take(4) }
+            .filter { (target as? ScanTarget.Ai)?.provider?.id != it.id }
+
+        if (quickAiList.isNotEmpty()) {
+            card.addView(
+                TextView(context).apply {
+                    text = "Kirim ke AI lain:"
+                    setTextColor(OverlayUiHelper.COLOR_TEXT_SECONDARY)
+                    textSize = 11f
+                    setPadding(0, OverlayUiHelper.dp(context, 10f), 0, OverlayUiHelper.dp(context, 5f))
+                },
+            )
+            val chipRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            quickAiList.forEachIndexed { index, provider ->
+                val chipBg = Color.argb(
+                    38,
+                    Color.red(provider.accentArgb),
+                    Color.green(provider.accentArgb),
+                    Color.blue(provider.accentArgb),
+                )
+                val chip = TextView(context).apply {
+                    text = provider.shortLabel
+                    setTextColor(provider.accentArgb)
+                    textSize = 12f
+                    paint.isFakeBoldText = true
+                    gravity = Gravity.CENTER
+                    minHeight = OverlayUiHelper.dp(context, 40f)
+                    val pH = OverlayUiHelper.dp(context, 12f)
+                    setPadding(pH, 0, pH, 0)
+                    background = OverlayUiHelper.roundedBox(
+                        fillColor = chipBg,
+                        cornerRadiusPx = OverlayUiHelper.dpF(context, 14f),
+                        strokeColor = provider.accentArgb,
+                        strokeWidthPx = OverlayUiHelper.dp(context, 1f),
+                    )
+                    setOnClickListener {
+                        val q = currentQuery()
+                        if (q.isNotEmpty()) {
+                            dismiss(recycleBitmap = true)
+                            onSendToWebView(ScanTarget.Ai(provider), q)
+                        }
+                    }
+                }
+                chipRow.addView(
+                    chip,
+                    LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        if (index < quickAiList.lastIndex) {
+                            marginEnd = OverlayUiHelper.dp(context, 6f)
+                        }
+                    },
+                )
+            }
+            val scrollChips = HorizontalScrollView(context).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(chipRow)
+            }
+            card.addView(scrollChips)
+        }
+
         // Baris tombol pintasan sekunder
         val secondaryRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, OverlayUiHelper.dp(context, 8f), 0, 0)
+            setPadding(0, OverlayUiHelper.dp(context, 10f), 0, 0)
         }
-        if (target != ScanTarget.COPY_SHARE) {
+        if (target != ScanTarget.CopyShare) {
             secondaryRow.addView(
                 makeButton("Salin", OverlayUiHelper.COLOR_CARD_HIGH, OverlayUiHelper.COLOR_TEXT_PRIMARY) {
                     val q = currentQuery()
@@ -178,18 +232,14 @@ class OcrResultOverlayController(
                 weightParams(marginEndDp = 8f),
             )
         }
-        if (target != ScanTarget.GEMINI_AI) {
-            secondaryRow.addView(
-                makeButton("AI Gemini", OverlayUiHelper.COLOR_CARD_HIGH, OverlayUiHelper.COLOR_VIOLET) {
-                    val q = currentQuery()
-                    if (q.isNotEmpty()) {
-                        dismiss(recycleBitmap = true)
-                        onSendToGemini(q, AiBridge.MODE_SEARCH)
-                    }
-                },
-                weightParams(marginEndDp = 8f),
-            )
-        }
+        secondaryRow.addView(
+            makeButton("Daftar AI", OverlayUiHelper.COLOR_CARD_HIGH, OverlayUiHelper.COLOR_CYAN) {
+                val q = currentQuery()
+                dismiss(recycleBitmap = true)
+                onOpenAiHub(q)
+            },
+            weightParams(marginEndDp = 8f),
+        )
         secondaryRow.addView(
             makeButton("Batal", OverlayUiHelper.COLOR_CARD_HIGH, OverlayUiHelper.COLOR_TEXT_SECONDARY) {
                 dismiss(recycleBitmap = true)
@@ -204,7 +254,7 @@ class OcrResultOverlayController(
         root.addView(
             scrollWrapper,
             FrameLayout.LayoutParams(
-                OverlayUiHelper.dp(context, 336f),
+                OverlayUiHelper.dp(context, 338f),
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER,
             ),
@@ -287,6 +337,8 @@ class OcrResultOverlayController(
         message: String,
         isWarning: Boolean = true,
         retryTarget: ScanTarget? = null,
+        fallbackActionLabel: String? = null,
+        onFallbackAction: (() -> Unit)? = null,
     ) {
         dismiss(recycleBitmap = true)
         val root = createScrimContainer()
@@ -309,6 +361,19 @@ class OcrResultOverlayController(
             },
         )
 
+        if (fallbackActionLabel != null && onFallbackAction != null) {
+            card.addView(
+                makeButton(fallbackActionLabel, OverlayUiHelper.COLOR_CYAN, OverlayUiHelper.COLOR_DARK_TEXT) {
+                    dismiss(recycleBitmap = true)
+                    onFallbackAction()
+                },
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = OverlayUiHelper.dp(context, 8f) },
+            )
+        }
+
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         if (retryTarget != null) {
             row.addView(
@@ -319,8 +384,18 @@ class OcrResultOverlayController(
                 weightParams(marginEndDp = 8f),
             )
         }
+        val closeBg = if (fallbackActionLabel != null && onFallbackAction != null) {
+            OverlayUiHelper.COLOR_CARD_HIGH
+        } else {
+            OverlayUiHelper.COLOR_CYAN
+        }
+        val closeText = if (fallbackActionLabel != null && onFallbackAction != null) {
+            OverlayUiHelper.COLOR_TEXT_SECONDARY
+        } else {
+            OverlayUiHelper.COLOR_DARK_TEXT
+        }
         row.addView(
-            makeButton("Tutup", OverlayUiHelper.COLOR_CYAN, OverlayUiHelper.COLOR_DARK_TEXT) {
+            makeButton("Tutup", closeBg, closeText) {
                 dismiss(recycleBitmap = true)
             },
             weightParams(),

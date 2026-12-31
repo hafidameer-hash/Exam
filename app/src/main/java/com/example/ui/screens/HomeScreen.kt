@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,20 +57,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.AccessibilityFallbackState
+import com.example.data.AccessibilityMode
+import com.example.data.SettingsFallbackNavigator
 import com.example.service.ServiceStateBus
-import com.example.ui.theme.AmberContainer
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.MintSecondary
-import com.example.ui.theme.ObsidianVoid
-import com.example.ui.theme.VioletTertiary
-import com.example.ui.viewmodel.AiQueryMode
+import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TextButton
+
+private val HomeHeroScrim = Color(0xFF231710)
+private val HomeHeroReadyTint = Color(0xFFBCE3C5)
+private val HomeHeroPendingTint = Color(0xFFF3C98B)
 
 @Composable
 fun HomeScreen(
     isServiceActive: Boolean,
+    fallbackState: AccessibilityFallbackState,
     onOpenGuide: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenAiMode: (AiQueryMode) -> Unit,
+    onOpenAiHub: (String?) -> Unit,
+    onOpenFallbackScan: () -> Unit,
+    onOpenQuickPanel: () -> Unit,
+    onSetPreferFallback: (Boolean) -> Unit,
+    onDismissFailure: () -> Unit,
     onShowToast: (String) -> Unit,
     contentPadding: PaddingValues,
 ) {
@@ -106,7 +114,7 @@ fun HomeScreen(
                 Card(
                     shape = RoundedCornerShape(26.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-                    colors = CardDefaults.cardColors(containerColor = ObsidianVoid),
+                    colors = CardDefaults.cardColors(containerColor = HomeHeroScrim),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Box(
@@ -116,7 +124,7 @@ fun HomeScreen(
                     ) {
                         AsyncImage(
                             model = R.drawable.img_hero_scan,
-                            contentDescription = "Ilustrasi ScanMelayang overlay",
+                            contentDescription = "Ilustrasi Hafid overlay",
                             placeholder = previewPainter,
                             error = previewPainter,
                             contentScale = ContentScale.Crop,
@@ -129,8 +137,8 @@ fun HomeScreen(
                                     Brush.verticalGradient(
                                         colors = listOf(
                                             Color.Transparent,
-                                            ObsidianVoid.copy(alpha = 0.72f),
-                                            ObsidianVoid.copy(alpha = 0.96f),
+                                            HomeHeroScrim.copy(alpha = 0.65f),
+                                            HomeHeroScrim.copy(alpha = 0.94f),
                                         ),
                                     ),
                                 ),
@@ -143,13 +151,13 @@ fun HomeScreen(
                             Surface(
                                 shape = CircleShape,
                                 color = if (isServiceActive) {
-                                    MintSecondary.copy(alpha = 0.18f)
+                                    HomeHeroReadyTint.copy(alpha = 0.18f)
                                 } else {
-                                    AmberWarning.copy(alpha = 0.18f)
+                                    HomeHeroPendingTint.copy(alpha = 0.2f)
                                 },
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isServiceActive) MintSecondary else AmberWarning,
+                                    if (isServiceActive) HomeHeroReadyTint else HomeHeroPendingTint,
                                 ),
                             ) {
                                 Row(
@@ -160,26 +168,26 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .size(8.dp)
                                             .clip(CircleShape)
-                                            .background(if (isServiceActive) MintSecondary else AmberWarning),
+                                            .background(if (isServiceActive) HomeHeroReadyTint else HomeHeroPendingTint),
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = if (isServiceActive) "OVERLAY SIAP" else "BELUM AKTIF",
+                                        text = fallbackState.mode.badgeLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (isServiceActive) MintSecondary else AmberWarning,
+                                        color = if (isServiceActive) HomeHeroReadyTint else HomeHeroPendingTint,
                                     )
                                 }
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "ScanMelayang",
+                                text = "Hafid",
                                 style = MaterialTheme.typography.displaySmall,
-                                color = MaterialTheme.colorScheme.onBackground,
+                                color = Color(0xFFFAF7F2),
                             )
                             Text(
-                                text = "Geser tepi layar, pilih area 8 titik, baca teks lokal, dan cari tahu langsung tanpa keluar aplikasi.",
+                                text = "Geser tepi layar, pilih area teks, dan cari tahu langsung tanpa keluar aplikasi.",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color(0xFFE6DDD3),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -195,16 +203,16 @@ fun HomeScreen(
                     border = BorderStroke(
                         1.dp,
                         if (isServiceActive) {
-                            MintSecondary.copy(alpha = 0.45f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
                         } else {
-                            AmberWarning.copy(alpha = 0.55f)
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
                         },
                     ),
                     colors = CardDefaults.cardColors(
                         containerColor = if (isServiceActive) {
                             MaterialTheme.colorScheme.surfaceContainer
                         } else {
-                            AmberContainer.copy(alpha = 0.35f)
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                         },
                     ),
                 ) {
@@ -222,29 +230,55 @@ fun HomeScreen(
                                     Icons.Rounded.WarningAmber
                                 },
                                 contentDescription = null,
-                                tint = if (isServiceActive) MintSecondary else AmberWarning,
+                                tint = if (isServiceActive) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.secondary
+                                },
                                 modifier = Modifier.size(28.dp),
                             )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isServiceActive) {
-                                        "Layanan Aksesibilitas Aktif"
-                                    } else {
-                                        "Aktifkan Aksesibilitas Dulu"
-                                    },
+                                    text = fallbackState.mode.title,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = if (isServiceActive) {
-                                        "Pegangan panel tepi siap dipakai memakai TYPE_ACCESSIBILITY_OVERLAY."
-                                    } else {
-                                        "Diperlukan agar panel tepi, zona scan, dan jendela WebView dapat melayang tanpa SYSTEM_ALERT_WINDOW."
-                                    },
+                                    text = fallbackState.summaryMessage,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                            }
+                        }
+
+                        fallbackState.lastActionFailure?.let { failure ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${failure.actionName}: ${failure.reason}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.secondary,
+                                        )
+                                        Text(
+                                            text = failure.detail,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    TextButton(onClick = onDismissFailure, modifier = Modifier.height(48.dp)) {
+                                        Text("OK")
+                                    }
+                                }
                             }
                         }
 
@@ -257,7 +291,8 @@ fun HomeScreen(
                                     onClick = {
                                         val ok = ServiceStateBus.openPanelPreview()
                                         if (!ok) {
-                                            onShowToast("Buka ulang toggle ScanMelayang di Setelan Aksesibilitas.")
+                                            onOpenQuickPanel()
+                                            onShowToast("Panel overlay gagal dibuka — dialihkan ke Panel Cadangan.")
                                         }
                                     },
                                     modifier = Modifier
@@ -285,11 +320,37 @@ fun HomeScreen(
                                 }
                             } else {
                                 Button(
+                                    onClick = onOpenFallbackScan,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .testTag("home_fallback_scan_button"),
+                                ) {
+                                    Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Scan Foto/OCR", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenQuickPanel,
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("home_quick_panel_fallback_button"),
+                                ) {
+                                    Text("Panel", maxLines = 1)
+                                }
+                            }
+                        }
+
+                        if (!isServiceActive) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                FilledTonalButton(
                                     onClick = {
-                                        runCatching {
-                                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                        }.onFailure {
-                                            onShowToast("Tidak dapat membuka setelan aksesibilitas.")
+                                        onSetPreferFallback(false)
+                                        if (!SettingsFallbackNavigator.openAccessibilitySettings(context)) {
+                                            onShowToast("Tidak dapat membuka setelan sistem.")
                                         }
                                     },
                                     modifier = Modifier
@@ -297,15 +358,30 @@ fun HomeScreen(
                                         .height(48.dp)
                                         .testTag("open_accessibility_button"),
                                 ) {
-                                    Text("Buka Aksesibilitas", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Aktifkan Aksesibilitas", maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                OutlinedButton(
-                                    onClick = onOpenGuide,
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("open_guide_button"),
-                                ) {
-                                    Text("Panduan")
+                                if (fallbackState.mode == AccessibilityMode.ENABLED_NOT_BOUND) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (!SettingsFallbackNavigator.openBatteryOptimizationSettings(context)) {
+                                                onShowToast("Tidak dapat membuka setelan baterai.")
+                                            }
+                                        },
+                                        modifier = Modifier.height(48.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.BatterySaver, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Baterai")
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        onClick = onOpenGuide,
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("open_guide_button"),
+                                    ) {
+                                        Text("Panduan")
+                                    }
                                 }
                             }
                         }
@@ -331,56 +407,72 @@ fun HomeScreen(
                             icon = Icons.Rounded.Search,
                             accent = MaterialTheme.colorScheme.primary,
                             title = "Scan Google",
-                            subtitle = "WebView kecil & pencarian ter-encode",
-                            onClick = { onShowToast("Geser pegangan tepi lalu pilih Scan Google.") },
+                            subtitle = if (isServiceActive) "WebView kecil & pencarian ter-encode" else "Via Photo Picker OCR & Browser",
+                            onClick = {
+                                if (isServiceActive) {
+                                    onShowToast("Geser pegangan tepi lalu pilih Scan Google.")
+                                } else {
+                                    onOpenFallbackScan()
+                                }
+                            },
                         )
                         FeatureTile(
                             modifier = Modifier.weight(1f),
                             icon = Icons.Rounded.ContentCopy,
-                            accent = MintSecondary,
+                            accent = MaterialTheme.colorScheme.secondary,
                             title = "Scan Teks",
-                            subtitle = "Salin/bagikan hasil OCR ML Kit lokal",
-                            onClick = { onShowToast("Geser pegangan tepi lalu pilih Scan Teks.") },
+                            subtitle = if (isServiceActive) "Salin/bagikan hasil OCR ML Kit lokal" else "Baca foto/screenshot tanpa overlay",
+                            onClick = {
+                                if (isServiceActive) {
+                                    onShowToast("Geser pegangan tepi lalu pilih Scan Teks.")
+                                } else {
+                                    onOpenFallbackScan()
+                                }
+                            },
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         FeatureTile(
-                            modifier = Modifier.weight(1f),
-                            icon = Icons.Rounded.AutoAwesome,
-                            accent = VioletTertiary,
-                            title = "Google AI",
-                            subtitle = "Buka Google Mode AI (udm=50)",
-                            onClick = { onShowToast("Geser pegangan tepi lalu pilih Google AI.") },
-                        )
-                        FeatureTile(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_claude_card"),
                             icon = Icons.Rounded.Forum,
-                            accent = MintSecondary,
-                            title = "Scan ChatGPT",
-                            subtitle = "Auto salin clipboard + fallback browser",
-                            onClick = { onShowToast("Geser pegangan tepi lalu pilih ChatGPT.") },
+                            accent = Color(0xFFC26B45),
+                            title = "Claude",
+                            subtitle = "Analisis tajam & penulisan rapi",
+                            onClick = { onOpenAiHub("Claude") },
+                        )
+                        FeatureTile(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("quick_deepseek_card"),
+                            icon = Icons.Rounded.Psychology,
+                            accent = Color(0xFF4A6FA5),
+                            title = "DeepSeek",
+                            subtitle = "Penalaran mendalam & coding cepat",
+                            onClick = { onOpenAiHub("DeepSeek") },
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         FeatureTile(
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("quick_ai_search_card"),
+                                .testTag("quick_perplexity_card"),
                             icon = Icons.Rounded.Language,
-                            accent = MaterialTheme.colorScheme.primary,
-                            title = "Gemini Search",
-                            subtitle = "Search Grounding info terbaru",
-                            onClick = { onOpenAiMode(AiQueryMode.SEARCH_GROUNDING) },
+                            accent = Color(0xFF2E7D8B),
+                            title = "Perplexity",
+                            subtitle = "Riset web langsung + sumber sitasi",
+                            onClick = { onOpenAiHub("Perplexity") },
                         )
                         FeatureTile(
                             modifier = Modifier
                                 .weight(1f)
-                                .testTag("quick_ai_think_card"),
-                            icon = Icons.Rounded.Psychology,
-                            accent = VioletTertiary,
-                            title = "Berpikir Dalam",
-                            subtitle = "Analisis kompleks High Thinking",
-                            onClick = { onOpenAiMode(AiQueryMode.HIGH_THINKING) },
+                                .testTag("quick_all_ai_card"),
+                            icon = Icons.Rounded.AutoAwesome,
+                            accent = MaterialTheme.colorScheme.primary,
+                            title = "14+ AI & Kustom",
+                            subtitle = "ChatGPT, Grok, Qwen, atau tambah sendiri",
+                            onClick = { onOpenAiHub(null) },
                         )
                     }
                 }

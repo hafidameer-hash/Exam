@@ -1,8 +1,5 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,15 +49,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Switch
 import com.example.R
-import com.example.ui.theme.AmberWarning
-import com.example.ui.theme.MintSecondary
-import com.example.ui.theme.ObsidianVoid
+import com.example.data.AccessibilityFallbackState
+import com.example.data.SettingsFallbackNavigator
+
+private val HeroScrimBrown = Color(0xFF231710)
+private val HeroTextIvory = Color(0xFFFAF7F2)
+private val HeroStatusWarm = Color(0xFFF3C98B)
+private val HeroStatusReady = Color(0xFFBCE3C5)
 
 private data class TestChecklistItem(val id: Int, val label: String)
 
 private val DEVICE_TEST_CHECKLIST = listOf(
-    TestChecklistItem(1, "Aktifkan ScanMelayang di Aksesibilitas (buka Setelan terbatas bila di Android 13+)"),
+    TestChecklistItem(1, "Aktifkan Hafid di Aksesibilitas (buka Setelan terbatas bila di Android 13+)"),
     TestChecklistItem(2, "Geser pegangan tipis di tepi layar ke dalam; pastikan panel keluar dengan halus"),
     TestChecklistItem(3, "Ubah posisi kiri/kanan, tinggi, ketebalan, dan transparansi pegangan"),
     TestChecklistItem(4, "Geser kotak scan dan tarik ke-8 titik tepi untuk mengubah ukuran"),
@@ -70,7 +76,7 @@ private val DEVICE_TEST_CHECKLIST = listOf(
     TestChecklistItem(8, "Uji layar FLAG_SECURE (aplikasi bank/incognito); pastikan muncul pesan dilindungi"),
     TestChecklistItem(9, "Uji WebView mengambang: pindah, ubah ukuran sudut, perkecil jadi gelembung, slider 30-100%"),
     TestChecklistItem(10, "Pastikan keyboard muncul saat mengetik dan sentuhan luar tembus ke aplikasi belakang"),
-    TestChecklistItem(11, "Uji tombol ChatGPT (teks disalin ke clipboard + tombol Buka di browser)"),
+    TestChecklistItem(11, "Uji target AI (Claude, DeepSeek, ChatGPT, atau AI kustom): teks disalin otomatis & tombol Browser bekerja"),
     TestChecklistItem(12, "Tekan Next untuk menutup & membersihkan WebView sepenuhnya"),
     TestChecklistItem(13, "Uji rotasi layar dan kondisi tanpa internet (mode pesawat)"),
 )
@@ -78,6 +84,10 @@ private val DEVICE_TEST_CHECKLIST = listOf(
 @Composable
 fun GuideScreen(
     isServiceActive: Boolean,
+    fallbackState: AccessibilityFallbackState,
+    onOpenFallbackScan: () -> Unit,
+    onOpenQuickPanel: () -> Unit,
+    onSetPreferFallback: (Boolean) -> Unit,
     onShowToast: (String) -> Unit,
     contentPadding: PaddingValues,
 ) {
@@ -112,7 +122,7 @@ fun GuideScreen(
                 Card(
                     shape = RoundedCornerShape(24.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-                    colors = CardDefaults.cardColors(containerColor = ObsidianVoid),
+                    colors = CardDefaults.cardColors(containerColor = HeroScrimBrown),
                 ) {
                     Box(
                         modifier = Modifier
@@ -132,7 +142,7 @@ fun GuideScreen(
                                 .fillMaxSize()
                                 .background(
                                     Brush.verticalGradient(
-                                        listOf(Color.Transparent, ObsidianVoid.copy(alpha = 0.94f)),
+                                        listOf(Color.Transparent, HeroScrimBrown.copy(alpha = 0.92f)),
                                     ),
                                 ),
                         )
@@ -144,7 +154,7 @@ fun GuideScreen(
                             Text(
                                 text = "Panduan Izin & Privasi",
                                 style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
+                                color = HeroTextIvory,
                             )
                             Text(
                                 text = if (isServiceActive) {
@@ -153,7 +163,7 @@ fun GuideScreen(
                                     "Ikuti 2 langkah singkat di bawah untuk mengaktifkan overlay."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (isServiceActive) MintSecondary else AmberWarning,
+                                color = if (isServiceActive) HeroStatusReady else HeroStatusWarm,
                             )
                         }
                     }
@@ -184,15 +194,14 @@ fun GuideScreen(
                         Text(
                             text = "1. Tekan tombol Buka Aksesibilitas di bawah.\n" +
                                 "2. Pilih menu Aplikasi yang diunduh / Layanan terinstal.\n" +
-                                "3. Pilih ScanMelayang lalu aktifkan sakelar Gunakan ScanMelayang.",
+                                "3. Pilih Hafid lalu aktifkan sakelar Gunakan Hafid.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Button(
                             onClick = {
-                                runCatching {
-                                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                                }.onFailure {
+                                onSetPreferFallback(false)
+                                if (!SettingsFallbackNavigator.openAccessibilitySettings(context)) {
                                     onShowToast("Tidak dapat membuka setelan aksesibilitas.")
                                 }
                             },
@@ -207,11 +216,88 @@ fun GuideScreen(
                 }
             }
 
-            // Step 2: Android 13+ Restricted Settings
+            // Fallback Mode Card
             item {
                 Card(
                     shape = RoundedCornerShape(22.dp),
-                    border = BorderStroke(1.dp, AmberWarning.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "Jalur Cadangan (Fallback) Aksesibilitas",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                        Text(
+                            text = "Jika layanan tidak aktif, ditolak, dibatasi sistem/baterai, atau layar dilindungi FLAG_SECURE:\n" +
+                                "• Scan OCR memakai Android Photo Picker (tanpa izin penyimpanan).\n" +
+                                "• Bagikan screenshot/teks dari aplikasi lain langsung ke Hafid.\n" +
+                                "• AI & pencarian otomatis dibuka di browser + teks disalin.\n" +
+                                "• Panel Cepat & 24 Mini Game tetap berjalan penuh di dalam aplikasi.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Jadikan Mode Cadangan Utama", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = "Hentikan pengingat untuk menyalakan Aksesibilitas",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = fallbackState.preferFallbackMode,
+                                onCheckedChange = onSetPreferFallback,
+                                modifier = Modifier.testTag("guide_prefer_fallback_switch"),
+                            )
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            FilledTonalButton(
+                                onClick = onOpenFallbackScan,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("guide_open_fallback_scan_button"),
+                            ) {
+                                Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Scan Foto", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenQuickPanel,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("guide_open_quick_panel_button"),
+                            ) {
+                                Text("Panel Cepat", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Step 2: Android 13+ Restricted Settings & Battery Restriction
+            item {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     Column(
@@ -221,10 +307,10 @@ fun GuideScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.AppSettingsAlt, contentDescription = null, tint = AmberWarning)
+                            Icon(Icons.Rounded.AppSettingsAlt, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "Android 13+: Membuka \"Setelan Terbatas\"",
+                                text = "Android 13+: \"Setelan Terbatas\" & Baterai",
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
@@ -233,25 +319,42 @@ fun GuideScreen(
                                 "1. Tekan Buka Info Aplikasi di bawah.\n" +
                                 "2. Ketuk ikon titik tiga (⋮) di pojok kanan atas.\n" +
                                 "3. Pilih \"Izinkan setelan terbatas\" lalu konfirmasi PIN/sidik jari.\n" +
-                                "4. Kembali ke Setelan Aksesibilitas dan aktifkan ScanMelayang.",
+                                "4. Jika sering mati sendiri, kecualikan Hafid dari pembatasan baterai.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        OutlinedButton(
-                            onClick = {
-                                val intent = Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", context.packageName, null),
-                                )
-                                runCatching { context.startActivity(intent) }
-                                    .onFailure { onShowToast("Gagal membuka Info Aplikasi.") }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("guide_open_app_info_button"),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Buka Info Aplikasi")
+                            OutlinedButton(
+                                onClick = {
+                                    if (!SettingsFallbackNavigator.openAppDetailsSettings(context)) {
+                                        onShowToast("Gagal membuka Info Aplikasi.")
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("guide_open_app_info_button"),
+                            ) {
+                                Text("Info Aplikasi", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (!SettingsFallbackNavigator.openBatteryOptimizationSettings(context)) {
+                                        onShowToast("Gagal membuka setelan baterai.")
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("guide_open_battery_button"),
+                            ) {
+                                Icon(Icons.Rounded.BatterySaver, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Baterai", maxLines = 1)
+                            }
                         }
                     }
                 }
@@ -261,7 +364,7 @@ fun GuideScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(22.dp),
-                    border = BorderStroke(1.dp, MintSecondary.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 ) {
                     Column(
@@ -271,7 +374,7 @@ fun GuideScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Shield, contentDescription = null, tint = MintSecondary)
+                            Icon(Icons.Rounded.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 text = "Penjelasan Jujur Data yang Dibaca",
@@ -344,7 +447,7 @@ fun GuideScreen(
                                         Icons.Rounded.CheckBoxOutlineBlank
                                     },
                                     contentDescription = if (isChecked) "Sudah diuji" else "Belum diuji",
-                                    tint = if (isChecked) MintSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp),
                                 )
                                 Spacer(Modifier.width(10.dp))
@@ -372,7 +475,7 @@ private fun PrivacyBullet(text: String) {
         Icon(
             Icons.Rounded.Lock,
             contentDescription = null,
-            tint = MintSecondary,
+            tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier
                 .padding(top = 3.dp)
                 .size(14.dp),

@@ -2,7 +2,6 @@ package com.example.service
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.util.Log
 import android.view.Gravity
@@ -24,7 +23,6 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
-import androidx.core.graphics.toColorInt
 import androidx.core.view.isVisible
 import com.example.data.FloatingWindowState
 import com.example.data.ScanPreferencesRepository
@@ -67,7 +65,7 @@ class FloatingWebViewController(
     private var offlineDescView: TextView? = null
     private var opacityRow: LinearLayout? = null
 
-    private var currentTarget: ScanTarget = ScanTarget.GOOGLE
+    private var currentTarget: ScanTarget = ScanTarget.Google
     private var currentQuery: String = ""
     private var currentUrl: String = ""
     private var savedState = FloatingWindowState()
@@ -87,8 +85,11 @@ class FloatingWebViewController(
         currentQuery = query.trim()
         currentUrl = ScanUrlBuilder.buildUrl(target, currentQuery)
 
-        // Khusus ChatGPT: selalu salin ke clipboard agar user tinggal tempel bila login/prefill tertolak.
-        if (target == ScanTarget.CHATGPT && currentQuery.isNotEmpty()) {
+        // Jika AI membutuhkan auto-salin (atau URL tanpa placeholder {query}), salin otomatis ke clipboard.
+        val aiProvider = (target as? ScanTarget.Ai)?.provider
+        if (aiProvider != null && currentQuery.isNotEmpty() &&
+            (aiProvider.autoCopyClipboard || !aiProvider.supportsQueryParam)
+        ) {
             OverlayUiHelper.copyToClipboard(context, currentQuery, showToast = false)
         }
 
@@ -114,6 +115,11 @@ class FloatingWebViewController(
         if (!isWindowVisible && !isMinimized) return
         rootWindow?.visibility = if (hidden || isMinimized) View.GONE else View.VISIBLE
         bubbleView?.visibility = if (hidden || !isMinimized) View.GONE else View.VISIBLE
+        if (hidden) {
+            runCatching { webView?.onPause() }
+        } else if (!isMinimized) {
+            runCatching { webView?.onResume() }
+        }
     }
 
     fun onConfigurationChanged() {
@@ -142,8 +148,10 @@ class FloatingWebViewController(
 
         val wv = webView
         webView = null
-        destroyWebViewSafely(wv)
 
+        val winToRemove = rootWindow
+        rootWindow = null
+        windowParams = null
         middleContainer = null
         progressBar = null
         statusBanner = null
@@ -153,14 +161,18 @@ class FloatingWebViewController(
         offlineDescView = null
         opacityRow = null
 
-        rootWindow?.let { win ->
+        // Hentikan loading terlebih dahulu lalu lepas window sebelum destroy() WebView agar tidak memicu race kompositor/renderer.
+        destroyWebViewSafely(wv, rendererAlreadyDead = false, deferDestroy = true)
+        winToRemove?.let { win ->
             runCatching { windowManager.removeView(win) }
         }
-        rootWindow = null
-        windowParams = null
     }
 
-    private fun destroyWebViewSafely(target: WebView?, rendererAlreadyDead: Boolean = false) {
+    private fun destroyWebViewSafely(
+        target: WebView?,
+        rendererAlreadyDead: Boolean = false,
+        deferDestroy: Boolean = false,
+    ) {
         target ?: return
         runCatching {
             target.webChromeClient = null
@@ -171,11 +183,13 @@ class FloatingWebViewController(
                 target.clearFormData()
                 target.onPause()
             }
-            (target.parent as? FrameLayout)?.removeView(target)
+            (target.parent as? android.view.ViewGroup)?.removeView(target)
             target.removeAllViews()
-            if (rendererAlreadyDead) {
-                // Tunda destroy() keluar dari callback onRenderProcessGone agar tidak memicu re-entrancy Chromium.
-                target.post { runCatching { target.destroy() } }
+            if (rendererAlreadyDead || deferDestroy) {
+                // Pakai Handler main looper (bukan View.post) agar tetap berjalan walau View sudah dilepas dari parent.
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    runCatching { target.destroy() }
+                }
             } else {
                 target.destroy()
             }
@@ -206,7 +220,10 @@ class FloatingWebViewController(
             ((screen.y - heightPx) / 2).coerceAtLeast(OverlayUiHelper.dp(context, 36f))
         }
 
-        val cornerPx = OverlayUiHelper.dpF(context, 20f)
+        val cornerPx = OverlayUiHelper.dpF(
+            context,
+            OverlayUiHelper.CURRENT_APPEARANCE.cornerRadiusDp.toFloat().coerceIn(8f, 32f),
+        )
         val frame = FrameLayout(context).apply {
             alpha = savedState.alpha
             elevation = OverlayUiHelper.dpF(context, 16f)
@@ -348,7 +365,7 @@ class FloatingWebViewController(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
-            setBackgroundColor("#1D3244".toColorInt())
+            setBackgroundColor(OverlayUiHelper.COLOR_CARD_HIGH)
             val pH = OverlayUiHelper.dp(context, 10f)
             val pV = OverlayUiHelper.dp(context, 6f)
             setPadding(pH, pV, pH, pV)
@@ -454,7 +471,7 @@ class FloatingWebViewController(
                 },
             )
         }
-        createAndAttachWebView(middleBox)
+        // WebView dibuat secara lazy di loadTargetUrl() hanya saat koneksi tersedia.
         middleBox.addView(
             offlineBox,
             FrameLayout.LayoutParams(
@@ -589,8 +606,11 @@ class FloatingWebViewController(
 
     private fun updateStatusBanner() {
         val banner = statusBanner ?: return
-        if (currentTarget == ScanTarget.CHATGPT) {
-            statusText?.text = "Teks disalin ke clipboard. Jika login ditolak, ketuk ikon Browser."
+        val aiProvider = (currentTarget as? ScanTarget.Ai)?.provider
+        if (aiProvider != null && (aiProvider.autoCopyClipboard || !aiProvider.supportsQueryParam) &&
+            currentQuery.isNotEmpty()
+        ) {
+            statusText?.text = "Teks disalin. Jika tidak otomatis terisi di ${aiProvider.shortLabel}, cukup tempel atau buka Browser."
             banner.visibility = View.VISIBLE
         } else {
             banner.visibility = View.GONE
@@ -601,11 +621,11 @@ class FloatingWebViewController(
     private fun createAndAttachWebView(container: FrameLayout) {
         val old = webView
         webView = null
-        destroyWebViewSafely(old)
+        destroyWebViewSafely(old, deferDestroy = true)
 
         val newWebView = runCatching {
             WebView(context).apply {
-                setBackgroundColor("#0B1120".toColorInt())
+                setBackgroundColor(OverlayUiHelper.COLOR_SURFACE_SOLID)
                 // Biarkan Chromium memakai permukaan bawaannya (LAYER_TYPE_NONE), dan beralih ke SOFTWARE bila pernah gagal.
                 setLayerType(
                     if (useSoftwareLayer) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_NONE,
@@ -647,9 +667,10 @@ class FloatingWebViewController(
 
                     override fun onPageFinished(view: WebView?, url: String?) {
                         if (webView !== view) return
-                        if (currentTarget == ScanTarget.CHATGPT && !url.isNullOrBlank()) {
+                        val aiProvider = (currentTarget as? ScanTarget.Ai)?.provider
+                        if (aiProvider != null && !url.isNullOrBlank()) {
                             if (url.contains("auth", ignoreCase = true) || url.contains("login", ignoreCase = true)) {
-                                statusText?.text = "Login ChatGPT mungkin ditolak di WebView. Teks sudah disalin — ketuk Browser."
+                                statusText?.text = "Login ${aiProvider.shortLabel} mungkin perlu browser penuh. Teks sudah disalin — ketuk Browser."
                                 statusBanner?.visibility = View.VISIBLE
                             }
                         }
@@ -662,13 +683,14 @@ class FloatingWebViewController(
                     ) {
                         if (webView !== view) return
                         if (request?.isForMainFrame == true) {
+                            val aiProvider = (currentTarget as? ScanTarget.Ai)?.provider
                             if (!OverlayUiHelper.isOnline(context)) {
                                 showFallbackState(
                                     title = "Tidak ada koneksi internet",
                                     description = "Sambungkan Wi-Fi atau data seluler untuk memuat halaman.",
                                 )
-                            } else if (currentTarget == ScanTarget.CHATGPT) {
-                                statusText?.text = "Gagal memuat ChatGPT di WebView. Gunakan tombol Browser."
+                            } else if (aiProvider != null) {
+                                statusText?.text = "Gagal memuat ${aiProvider.shortLabel} di WebView. Gunakan tombol Browser."
                                 statusBanner?.visibility = View.VISIBLE
                             }
                         }
@@ -678,9 +700,10 @@ class FloatingWebViewController(
                         view: WebView?,
                         detail: RenderProcessGoneDetail?,
                     ): Boolean {
+                        val didCrash = detail?.didCrash() == true
                         Log.w(
                             TAG,
-                            "WebView renderer berhenti (didCrash=${detail?.didCrash()}); beralih aman ke pemulihan.",
+                            "WebView renderer berhenti (didCrash=$didCrash); menampilkan pemulihan aman.",
                         )
                         if (webView === view) {
                             webView = null
@@ -693,19 +716,15 @@ class FloatingWebViewController(
                         }
 
                         rendererCrashCount++
-                        if (rendererCrashCount == 1) {
-                            container.post {
-                                if (isWindowVisible && middleContainer === container) {
-                                    createAndAttachWebView(container)
-                                    loadTargetUrl()
-                                }
-                            }
-                        } else {
-                            showFallbackState(
-                                title = "Tampilan web dihentikan sistem",
-                                description = "Perangkat menghentikan proses WebView sementara. Ketuk Coba Lagi atau buka di browser.",
-                            )
-                        }
+                        // Jangan langsung spawn ulang WebView secara otomatis agar tidak memicu loop crash renderer (code -1).
+                        showFallbackState(
+                            title = if (didCrash) {
+                                "Tampilan web berhenti sementara"
+                            } else {
+                                "Tampilan web dihentikan sistem"
+                            },
+                            description = "Proses WebView ditutup untuk menjaga stabilitas. Ketuk Coba Lagi atau buka di browser.",
+                        )
                         return true
                     }
                 }
@@ -751,6 +770,7 @@ class FloatingWebViewController(
             createAndAttachWebView(container)
         }
         hideFallbackState()
+        runCatching { webView?.onResume() }
         webView?.loadUrl(currentUrl)
     }
 
@@ -890,12 +910,13 @@ class FloatingWebViewController(
     private fun minimizeToBubble() {
         if (isMinimized) return
         setKeyboardFocusable(false)
+        runCatching { webView?.onPause() }
         rootWindow?.visibility = View.GONE
         isMinimized = true
 
         val bubbleSize = OverlayUiHelper.dp(context, 52f)
         val bubble = FrameLayout(context).apply {
-            contentDescription = "Buka kembali jendela ScanMelayang"
+            contentDescription = "Buka kembali jendela Hafid"
             background = OverlayUiHelper.roundedBox(
                 fillColor = OverlayUiHelper.COLOR_SURFACE_SOLID,
                 cornerRadiusPx = bubbleSize / 2f,
@@ -907,7 +928,7 @@ class FloatingWebViewController(
                 ImageView(context).apply {
                     setImageResource(android.R.drawable.ic_menu_search)
                     setColorFilter(OverlayUiHelper.COLOR_CYAN)
-                    contentDescription = "Ikon Gelembung ScanMelayang"
+                    contentDescription = "Ikon Gelembung Hafid"
                 },
                 FrameLayout.LayoutParams(
                     OverlayUiHelper.dp(context, 24f),
@@ -965,6 +986,7 @@ class FloatingWebViewController(
                         removeBubble()
                         isMinimized = false
                         rootWindow?.visibility = View.VISIBLE
+                        runCatching { webView?.onResume() }
                     }
                     true
                 }

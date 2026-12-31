@@ -53,6 +53,23 @@ class ScanPreferencesRepository(private val context: Context) {
         val WIN_WIDTH_DP = intPreferencesKey("win_width_dp")
         val WIN_HEIGHT_DP = intPreferencesKey("win_height_dp")
         val WIN_ALPHA = floatPreferencesKey("win_alpha")
+
+        val APP_SURFACE_STYLE = stringPreferencesKey("app_surface_style")
+        val APP_ACCENT_PALETTE = stringPreferencesKey("app_accent_palette")
+        val APP_CUSTOM_ACCENT = intPreferencesKey("app_custom_accent")
+        val APP_CUSTOM_HANDLE_COLOR = intPreferencesKey("app_custom_handle_color")
+        val APP_HANDLE_STYLE = stringPreferencesKey("app_handle_style")
+        val APP_CORNER_RADIUS_DP = intPreferencesKey("app_corner_radius_dp")
+        val APP_PANEL_OPACITY = floatPreferencesKey("app_panel_opacity")
+        val APP_SCAN_DIM_OPACITY = floatPreferencesKey("app_scan_dim_opacity")
+        val APP_SCAN_STROKE_DP = floatPreferencesKey("app_scan_stroke_dp")
+        val APP_SCAN_SHOW_GRID = booleanPreferencesKey("app_scan_show_grid")
+        val APP_SCAN_SHOW_DIMS = booleanPreferencesKey("app_scan_show_dims")
+
+        val CUSTOM_AI_PROVIDERS_JSON = stringPreferencesKey("custom_ai_providers_json")
+        val PANEL_AI_PROVIDER_IDS_JSON = stringPreferencesKey("panel_ai_provider_ids_json")
+        val GAME_HIGH_SCORES_JSON = stringPreferencesKey("game_high_scores_json")
+        val PREFER_FALLBACK_MODE = booleanPreferencesKey("prefer_fallback_mode")
     }
 
     val panelSettingsFlow: Flow<PanelSettings> = context.scanDataStore.data.map { prefs ->
@@ -68,6 +85,10 @@ class ScanPreferencesRepository(private val context: Context) {
         )
     }
 
+    val appearanceSettingsFlow: Flow<AppearanceSettings> = context.scanDataStore.data.map { prefs ->
+        readAppearance(prefs)
+    }
+
     val floatingWindowFlow: Flow<FloatingWindowState> = context.scanDataStore.data.map { prefs ->
         FloatingWindowState(
             xPx = prefs[Keys.WIN_X_PX] ?: -1,
@@ -76,6 +97,134 @@ class ScanPreferencesRepository(private val context: Context) {
             heightDp = (prefs[Keys.WIN_HEIGHT_DP] ?: 410).coerceIn(240, 720),
             alpha = (prefs[Keys.WIN_ALPHA] ?: 0.96f).coerceIn(0.30f, 1.0f),
         )
+    }
+
+    val aiProvidersFlow: Flow<List<AiProvider>> = context.scanDataStore.data.map { prefs ->
+        val custom = AiProviderSerializer.decodeCustomProviders(prefs[Keys.CUSTOM_AI_PROVIDERS_JSON])
+        val panelIds = AiProviderSerializer.decodeIdList(prefs[Keys.PANEL_AI_PROVIDER_IDS_JSON])
+            ?: AiProviderCatalog.defaultPanelIds
+        AiProviderCatalog.mergeProviders(custom, panelIds)
+    }
+
+    val gameHighScoresFlow: Flow<Map<String, Int>> = context.scanDataStore.data.map { prefs ->
+        com.example.games.GameScoreHelper.decode(prefs[Keys.GAME_HIGH_SCORES_JSON])
+    }
+
+    val preferFallbackModeFlow: Flow<Boolean> = context.scanDataStore.data.map { prefs ->
+        prefs[Keys.PREFER_FALLBACK_MODE] ?: false
+    }
+
+    suspend fun setPreferFallbackMode(enabled: Boolean) {
+        context.scanDataStore.edit { prefs ->
+            prefs[Keys.PREFER_FALLBACK_MODE] = enabled
+        }
+    }
+
+    suspend fun saveGameHighScore(gameId: String, score: Int, higherIsBetter: Boolean) {
+        context.scanDataStore.edit { prefs ->
+            val current = com.example.games.GameScoreHelper.decode(prefs[Keys.GAME_HIGH_SCORES_JSON]).toMutableMap()
+            if (com.example.games.GameScoreHelper.isBetterScore(score, current[gameId], higherIsBetter)) {
+                current[gameId] = score
+                prefs[Keys.GAME_HIGH_SCORES_JSON] = com.example.games.GameScoreHelper.encode(current)
+            }
+        }
+    }
+
+    suspend fun saveCustomProvider(provider: AiProvider) {
+        context.scanDataStore.edit { prefs ->
+            val current = AiProviderSerializer
+                .decodeCustomProviders(prefs[Keys.CUSTOM_AI_PROVIDERS_JSON])
+                .toMutableList()
+            val clean = provider.copy(isBuiltIn = false)
+            val existingIdx = current.indexOfFirst { it.id == clean.id }
+            if (existingIdx >= 0) {
+                current[existingIdx] = clean
+            } else {
+                current.add(0, clean)
+            }
+            prefs[Keys.CUSTOM_AI_PROVIDERS_JSON] = AiProviderSerializer.encodeCustomProviders(current)
+
+            val panelIds = (AiProviderSerializer.decodeIdList(prefs[Keys.PANEL_AI_PROVIDER_IDS_JSON])
+                ?: AiProviderCatalog.defaultPanelIds).toMutableList()
+            if (clean.enabledInPanel && clean.id !in panelIds) {
+                panelIds.add(clean.id)
+            } else if (!clean.enabledInPanel) {
+                panelIds.removeAll { it == clean.id }
+            }
+            prefs[Keys.PANEL_AI_PROVIDER_IDS_JSON] = AiProviderSerializer.encodeIdList(panelIds)
+        }
+    }
+
+    suspend fun deleteCustomProvider(providerId: String) {
+        context.scanDataStore.edit { prefs ->
+            val current = AiProviderSerializer
+                .decodeCustomProviders(prefs[Keys.CUSTOM_AI_PROVIDERS_JSON])
+                .filterNot { it.id == providerId }
+            prefs[Keys.CUSTOM_AI_PROVIDERS_JSON] = AiProviderSerializer.encodeCustomProviders(current)
+
+            val panelIds = (AiProviderSerializer.decodeIdList(prefs[Keys.PANEL_AI_PROVIDER_IDS_JSON])
+                ?: AiProviderCatalog.defaultPanelIds).filterNot { it == providerId }
+            prefs[Keys.PANEL_AI_PROVIDER_IDS_JSON] = AiProviderSerializer.encodeIdList(panelIds)
+        }
+    }
+
+    suspend fun setProviderEnabledInPanel(providerId: String, enabled: Boolean) {
+        context.scanDataStore.edit { prefs ->
+            val panelIds = (AiProviderSerializer.decodeIdList(prefs[Keys.PANEL_AI_PROVIDER_IDS_JSON])
+                ?: AiProviderCatalog.defaultPanelIds).toMutableList()
+            if (enabled) {
+                if (providerId !in panelIds) panelIds.add(providerId)
+            } else {
+                panelIds.removeAll { it == providerId }
+            }
+            prefs[Keys.PANEL_AI_PROVIDER_IDS_JSON] = AiProviderSerializer.encodeIdList(panelIds)
+        }
+    }
+
+    private fun readAppearance(prefs: Preferences): AppearanceSettings {
+        val surface = runCatching {
+            ThemeSurfaceStyle.valueOf(prefs[Keys.APP_SURFACE_STYLE] ?: ThemeSurfaceStyle.CREAM.name)
+        }.getOrDefault(ThemeSurfaceStyle.CREAM)
+        val palette = runCatching {
+            AccentPalette.valueOf(prefs[Keys.APP_ACCENT_PALETTE] ?: AccentPalette.ESPRESSO.name)
+        }.getOrDefault(AccentPalette.ESPRESSO)
+        val handleStyle = runCatching {
+            HandleStyle.valueOf(prefs[Keys.APP_HANDLE_STYLE] ?: HandleStyle.PILL.name)
+        }.getOrDefault(HandleStyle.PILL)
+        return AppearanceSettings(
+            surfaceStyle = surface,
+            accentPalette = palette,
+            customAccentArgb = prefs[Keys.APP_CUSTOM_ACCENT] ?: 0,
+            customHandleColorArgb = prefs[Keys.APP_CUSTOM_HANDLE_COLOR] ?: 0,
+            handleStyle = handleStyle,
+            cornerRadiusDp = (prefs[Keys.APP_CORNER_RADIUS_DP] ?: 20).coerceIn(8, 32),
+            panelOpacity = (prefs[Keys.APP_PANEL_OPACITY] ?: 0.96f).coerceIn(0.45f, 1.0f),
+            scanDimOpacity = (prefs[Keys.APP_SCAN_DIM_OPACITY] ?: 0.56f).coerceIn(0.25f, 0.85f),
+            scanStrokeWidthDp = (prefs[Keys.APP_SCAN_STROKE_DP] ?: 2.2f).coerceIn(1.0f, 4.5f),
+            scanShowGrid = prefs[Keys.APP_SCAN_SHOW_GRID] ?: true,
+            scanShowDimensions = prefs[Keys.APP_SCAN_SHOW_DIMS] ?: true,
+        )
+    }
+
+    suspend fun updateAppearanceSettings(transform: (AppearanceSettings) -> AppearanceSettings) {
+        context.scanDataStore.edit { prefs ->
+            val updated = transform(readAppearance(prefs))
+            prefs[Keys.APP_SURFACE_STYLE] = updated.surfaceStyle.name
+            prefs[Keys.APP_ACCENT_PALETTE] = updated.accentPalette.name
+            prefs[Keys.APP_CUSTOM_ACCENT] = updated.customAccentArgb
+            prefs[Keys.APP_CUSTOM_HANDLE_COLOR] = updated.customHandleColorArgb
+            prefs[Keys.APP_HANDLE_STYLE] = updated.handleStyle.name
+            prefs[Keys.APP_CORNER_RADIUS_DP] = updated.cornerRadiusDp.coerceIn(8, 32)
+            prefs[Keys.APP_PANEL_OPACITY] = updated.panelOpacity.coerceIn(0.45f, 1.0f)
+            prefs[Keys.APP_SCAN_DIM_OPACITY] = updated.scanDimOpacity.coerceIn(0.25f, 0.85f)
+            prefs[Keys.APP_SCAN_STROKE_DP] = updated.scanStrokeWidthDp.coerceIn(1.0f, 4.5f)
+            prefs[Keys.APP_SCAN_SHOW_GRID] = updated.scanShowGrid
+            prefs[Keys.APP_SCAN_SHOW_DIMS] = updated.scanShowDimensions
+        }
+    }
+
+    suspend fun resetAppearanceSettings() {
+        updateAppearanceSettings { AppearanceSettings() }
     }
 
     suspend fun updatePanelSettings(transform: (PanelSettings) -> PanelSettings) {

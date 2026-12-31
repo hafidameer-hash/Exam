@@ -18,26 +18,49 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
-import com.example.data.AiBridge
+import com.example.data.AppBridge
+import com.example.data.AppearanceSettings
 import com.example.MainActivity
 import java.io.File
 import java.io.FileOutputStream
 
 object OverlayUiHelper {
-    val COLOR_VOID = "#070B14".toColorInt()
-    val COLOR_SURFACE = "#F00F172A".toColorInt()
-    val COLOR_SURFACE_SOLID = "#0F172A".toColorInt()
-    val COLOR_CARD = "#162036".toColorInt()
-    val COLOR_CARD_HIGH = "#1E2B46".toColorInt()
-    val COLOR_BORDER = "#334155".toColorInt()
-    val COLOR_CYAN = "#22D3EE".toColorInt()
-    val COLOR_MINT = "#34D399".toColorInt()
-    val COLOR_VIOLET = "#A78BFA".toColorInt()
-    val COLOR_AMBER = "#FBBF24".toColorInt()
-    val COLOR_ERROR = "#FB7185".toColorInt()
-    val COLOR_TEXT_PRIMARY = "#F1F5F9".toColorInt()
-    val COLOR_TEXT_SECONDARY = "#94A3B8".toColorInt()
-    val COLOR_DARK_TEXT = "#00242D".toColorInt()
+    @Volatile var COLOR_VOID = "#EFE9E0".toColorInt()
+    @Volatile var COLOR_SURFACE = "#F5FFFFFF".toColorInt()
+    @Volatile var COLOR_SURFACE_SOLID = "#FFFFFF".toColorInt()
+    @Volatile var COLOR_CARD = "#F4EEE6".toColorInt()
+    @Volatile var COLOR_CARD_HIGH = "#EAE0D3".toColorInt()
+    @Volatile var COLOR_BORDER = "#DED1C1".toColorInt()
+    @Volatile var COLOR_CYAN = "#6F4E37".toColorInt()
+    @Volatile var COLOR_MINT = "#9C6644".toColorInt()
+    @Volatile var COLOR_VIOLET = "#B08968".toColorInt()
+    @Volatile var COLOR_AMBER = "#B45309".toColorInt()
+    @Volatile var COLOR_ERROR = "#B42318".toColorInt()
+    @Volatile var COLOR_TEXT_PRIMARY = "#2C1D14".toColorInt()
+    @Volatile var COLOR_TEXT_SECONDARY = "#6E5A4C".toColorInt()
+    @Volatile var COLOR_DARK_TEXT = "#FAF7F2".toColorInt()
+    @Volatile var COLOR_HANDLE = "#6F4E37".toColorInt()
+    @Volatile var CURRENT_APPEARANCE = AppearanceSettings()
+
+    fun applyAppearance(settings: AppearanceSettings) {
+        CURRENT_APPEARANCE = settings
+        val s = settings.surfaceStyle
+        COLOR_VOID = s.voidHex
+        COLOR_SURFACE_SOLID = s.surfaceHex
+        COLOR_SURFACE = AppearanceSettings.withAlpha(s.surfaceHex, settings.panelOpacity)
+        COLOR_CARD = s.surfaceElevatedHex
+        COLOR_CARD_HIGH = s.surfaceHighHex
+        COLOR_BORDER = s.borderHex
+        COLOR_CYAN = settings.resolvedPrimaryArgb
+        COLOR_MINT = settings.resolvedSecondaryArgb
+        COLOR_VIOLET = settings.resolvedTertiaryArgb
+        COLOR_HANDLE = settings.resolvedHandleArgb
+        COLOR_TEXT_PRIMARY = s.textPrimaryHex
+        COLOR_TEXT_SECONDARY = s.textSecondaryHex
+        COLOR_DARK_TEXT = settings.resolvedOnPrimaryArgb
+        COLOR_ERROR = if (s.isLight) "#B42318".toColorInt() else "#FB7185".toColorInt()
+        COLOR_AMBER = if (s.isLight) "#B45309".toColorInt() else "#FBBF24".toColorInt()
+    }
 
     private val cleanupHandler = Handler(Looper.getMainLooper())
 
@@ -98,7 +121,7 @@ object OverlayUiHelper {
 
     fun copyToClipboard(context: Context, text: String, showToast: Boolean = true) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        cm.setPrimaryClip(ClipData.newPlainText("ScanMelayang", text))
+        cm.setPrimaryClip(ClipData.newPlainText("Hafid", text))
         if (showToast) {
             Toast.makeText(context, "Teks disalin ke clipboard", Toast.LENGTH_SHORT).show()
         }
@@ -130,21 +153,36 @@ object OverlayUiHelper {
 
     fun openMainApp(
         context: Context,
-        tab: String = AiBridge.TAB_HOME,
+        tab: String = AppBridge.TAB_HOME,
         initialPrompt: String? = null,
-        aiMode: String? = null,
     ) {
         val intent = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            putExtra(AiBridge.EXTRA_OPEN_TAB, tab)
+            putExtra(AppBridge.EXTRA_OPEN_TAB, tab)
             if (!initialPrompt.isNullOrBlank()) {
-                putExtra(AiBridge.EXTRA_INITIAL_PROMPT, initialPrompt)
-            }
-            if (!aiMode.isNullOrBlank()) {
-                putExtra(AiBridge.EXTRA_AI_MODE, aiMode)
+                putExtra(AppBridge.EXTRA_INITIAL_PROMPT, initialPrompt)
             }
         }
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun openFallbackScan(context: Context, reason: String? = null) {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra(AppBridge.EXTRA_OPEN_TAB, AppBridge.TAB_HOME)
+            putExtra(AppBridge.EXTRA_OPEN_FALLBACK_SCAN, true)
+            if (!reason.isNullOrBlank()) {
+                putExtra(AppBridge.EXTRA_FALLBACK_REASON, reason)
+            }
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun readClipboardText(context: Context): String? {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+        val clip = cm.primaryClip ?: return null
+        if (clip.itemCount <= 0) return null
+        return clip.getItemAt(0).coerceToText(context)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     fun isOnline(context: Context): Boolean {

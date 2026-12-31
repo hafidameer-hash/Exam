@@ -12,7 +12,10 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import com.example.data.AiProvider
+import com.example.data.AiProviderCatalog
 import com.example.data.EdgeSide
 import com.example.data.PanelSettings
 import com.example.data.ScanTarget
@@ -20,15 +23,19 @@ import kotlin.math.abs
 
 /**
  * Pegangan tipis di tepi layar + panel cepat bergaya Control Center dengan animasi halus.
+ * Menampilkan alat scan inti dan daftar AI pilihan pengguna (Claude, DeepSeek, ChatGPT, dll. + Kustom).
  * Seluruh tampilan memakai WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY.
  */
 class EdgePanelController(
     private val context: Context,
     private val windowManager: WindowManager,
     private val onSelectTarget: (ScanTarget) -> Unit,
+    private val onOpenAiHub: () -> Unit,
+    private val onOpenGames: () -> Unit,
     private val onOpenSettings: () -> Unit,
 ) {
     private var settings = PanelSettings()
+    private var pinnedAiProviders: List<AiProvider> = AiProviderCatalog.builtInProviders.filter { it.enabledInPanel }
     private var handleView: View? = null
     private var handleParams: WindowManager.LayoutParams? = null
     private var panelScrimView: FrameLayout? = null
@@ -45,6 +52,16 @@ class EdgePanelController(
         } else {
             updateHandleLayout()
         }
+    }
+
+    fun applyAiProviders(providers: List<AiProvider>) {
+        pinnedAiProviders = providers.filter { it.enabledInPanel }
+    }
+
+    fun applyAppearance() {
+        val view = handleView as? FrameLayout ?: return
+        val pill = view.getChildAt(0) ?: return
+        stylePill(pill)
     }
 
     fun setTemporarilyHidden(hidden: Boolean) {
@@ -88,7 +105,7 @@ class EdgePanelController(
 
         val pill = View(context)
         val container = FrameLayout(context).apply {
-            contentDescription = "Pegangan Panel ScanMelayang"
+            contentDescription = "Pegangan Panel Hafid"
             addView(pill, buildPillLayoutParams())
             stylePill(pill)
         }
@@ -187,28 +204,50 @@ class EdgePanelController(
     }
 
     private fun stylePill(pill: View) {
-        val r = OverlayUiHelper.dpF(context, settings.handleWidthDp / 2f)
+        val appearance = OverlayUiHelper.CURRENT_APPEARANCE
+        val handleColor = OverlayUiHelper.COLOR_HANDLE
         val isRight = settings.side == EdgeSide.RIGHT
+        val r = when (appearance.handleStyle) {
+            com.example.data.HandleStyle.FLAT -> OverlayUiHelper.dpF(context, 2f)
+            com.example.data.HandleStyle.PILL,
+            com.example.data.HandleStyle.GLOW,
+            -> OverlayUiHelper.dpF(context, settings.handleWidthDp / 2f)
+        }
+        val strokeColor = when (appearance.handleStyle) {
+            com.example.data.HandleStyle.FLAT -> null
+            com.example.data.HandleStyle.PILL -> Color.argb(120, 255, 255, 255)
+            com.example.data.HandleStyle.GLOW -> Color.argb(230, 255, 255, 255)
+        }
+        val strokeWidth = when (appearance.handleStyle) {
+            com.example.data.HandleStyle.FLAT -> 0
+            com.example.data.HandleStyle.PILL -> OverlayUiHelper.dp(context, 0.8f)
+            com.example.data.HandleStyle.GLOW -> OverlayUiHelper.dp(context, 1.8f)
+        }
         pill.alpha = settings.handleAlpha
+        pill.elevation = if (appearance.handleStyle == com.example.data.HandleStyle.GLOW) {
+            OverlayUiHelper.dpF(context, 8f)
+        } else {
+            0f
+        }
         pill.background = if (isRight) {
             OverlayUiHelper.roundedRadiiBox(
-                fillColor = OverlayUiHelper.COLOR_CYAN,
+                fillColor = handleColor,
                 topLeft = r,
                 topRight = 0f,
                 bottomRight = 0f,
                 bottomLeft = r,
-                strokeColor = Color.argb(120, 255, 255, 255),
-                strokeWidthPx = OverlayUiHelper.dp(context, 0.8f),
+                strokeColor = strokeColor,
+                strokeWidthPx = strokeWidth,
             )
         } else {
             OverlayUiHelper.roundedRadiiBox(
-                fillColor = OverlayUiHelper.COLOR_CYAN,
+                fillColor = handleColor,
                 topLeft = 0f,
                 topRight = r,
                 bottomRight = r,
                 bottomLeft = 0f,
-                strokeColor = Color.argb(120, 255, 255, 255),
-                strokeWidthPx = OverlayUiHelper.dp(context, 0.8f),
+                strokeColor = strokeColor,
+                strokeWidthPx = strokeWidth,
             )
         }
     }
@@ -229,75 +268,144 @@ class EdgePanelController(
             setOnClickListener { closePanel(animated = true) }
         }
 
+        val panelRadius = OverlayUiHelper.dpF(
+            context,
+            (OverlayUiHelper.CURRENT_APPEARANCE.cornerRadiusDp * 1.25f).coerceIn(10f, 36f),
+        )
         val panelCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            val pad = OverlayUiHelper.dp(context, 14f)
+            val pad = OverlayUiHelper.dp(context, 12f)
             setPadding(pad, pad, pad, pad)
             isClickable = true
             background = OverlayUiHelper.roundedBox(
                 fillColor = OverlayUiHelper.COLOR_SURFACE,
-                cornerRadiusPx = OverlayUiHelper.dpF(context, 28f),
+                cornerRadiusPx = panelRadius,
                 strokeColor = OverlayUiHelper.COLOR_BORDER,
                 strokeWidthPx = OverlayUiHelper.dp(context, 1.2f),
             )
             elevation = OverlayUiHelper.dpF(context, 12f)
         }
 
-        // Judul kecil panel
         panelCard.addView(
             TextView(context).apply {
-                text = "ScanMelayang"
+                text = "Hafid"
                 setTextColor(OverlayUiHelper.COLOR_CYAN)
                 textSize = 12.5f
                 paint.isFakeBoldText = true
                 gravity = Gravity.CENTER
-                setPadding(0, OverlayUiHelper.dp(context, 2f), 0, OverlayUiHelper.dp(context, 10f))
+                setPadding(0, OverlayUiHelper.dp(context, 2f), 0, OverlayUiHelper.dp(context, 8f))
             },
         )
 
-        val actions = listOf(
-            PanelButtonSpec(android.R.drawable.ic_menu_search, "Scan Google", OverlayUiHelper.COLOR_CYAN) {
+        val coreActions = listOf(
+            PanelButtonSpec(
+                label = "Scan Google",
+                accentColor = OverlayUiHelper.COLOR_CYAN,
+                iconRes = android.R.drawable.ic_menu_search,
+            ) {
                 closePanel(animated = false)
-                onSelectTarget(ScanTarget.GOOGLE)
+                onSelectTarget(ScanTarget.Google)
             },
-            PanelButtonSpec(android.R.drawable.ic_menu_edit, "Scan Teks", OverlayUiHelper.COLOR_MINT) {
+            PanelButtonSpec(
+                label = "Scan Teks",
+                accentColor = OverlayUiHelper.COLOR_MINT,
+                iconRes = android.R.drawable.ic_menu_edit,
+            ) {
                 closePanel(animated = false)
-                onSelectTarget(ScanTarget.COPY_SHARE)
+                onSelectTarget(ScanTarget.CopyShare)
             },
-            PanelButtonSpec(android.R.drawable.ic_menu_compass, "Google AI", OverlayUiHelper.COLOR_VIOLET) {
+            PanelButtonSpec(
+                label = "Google AI",
+                accentColor = OverlayUiHelper.COLOR_VIOLET,
+                iconRes = android.R.drawable.ic_menu_compass,
+            ) {
                 closePanel(animated = false)
-                onSelectTarget(ScanTarget.GOOGLE_AI)
+                onSelectTarget(ScanTarget.GoogleAi)
             },
-            PanelButtonSpec(android.R.drawable.ic_menu_send, "ChatGPT", OverlayUiHelper.COLOR_MINT) {
+        )
+
+        val aiActions = pinnedAiProviders.map { provider ->
+            PanelButtonSpec(
+                label = provider.shortLabel,
+                accentColor = provider.accentArgb,
+                badgeText = provider.badgeText,
+            ) {
                 closePanel(animated = false)
-                onSelectTarget(ScanTarget.CHATGPT)
-            },
-            PanelButtonSpec(android.R.drawable.ic_menu_info_details, "AI Gemini", OverlayUiHelper.COLOR_CYAN) {
+                onSelectTarget(ScanTarget.Ai(provider))
+            }
+        }
+
+        val footerActions = listOf(
+            PanelButtonSpec(
+                label = "Game Mini",
+                accentColor = 0xFF34A853.toInt(),
+                badgeText = "GM",
+            ) {
                 closePanel(animated = false)
-                onSelectTarget(ScanTarget.GEMINI_AI)
+                onOpenGames()
             },
-            PanelButtonSpec(android.R.drawable.ic_menu_preferences, "Pengaturan", OverlayUiHelper.COLOR_TEXT_SECONDARY) {
+            PanelButtonSpec(
+                label = "Kelola AI",
+                accentColor = OverlayUiHelper.COLOR_CYAN,
+                iconRes = android.R.drawable.ic_menu_add,
+            ) {
+                closePanel(animated = false)
+                onOpenAiHub()
+            },
+            PanelButtonSpec(
+                label = "Pengaturan",
+                accentColor = OverlayUiHelper.COLOR_TEXT_SECONDARY,
+                iconRes = android.R.drawable.ic_menu_preferences,
+            ) {
                 closePanel(animated = false)
                 onOpenSettings()
             },
         )
 
-        actions.forEachIndexed { index, spec ->
-            val row = buildActionButton(spec)
-            panelCard.addView(
-                row,
-                LinearLayout.LayoutParams(
-                    OverlayUiHelper.dp(context, 168f),
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    if (index < actions.lastIndex) {
-                        bottomMargin = OverlayUiHelper.dp(context, 8f)
-                    }
+        val allItemsContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        coreActions.forEachIndexed { idx, spec ->
+            addPanelRow(allItemsContainer, spec, bottomGap = if (idx < coreActions.lastIndex) 7f else 10f)
+        }
+
+        if (aiActions.isNotEmpty()) {
+            allItemsContainer.addView(
+                TextView(context).apply {
+                    text = "DAFTAR AI"
+                    setTextColor(OverlayUiHelper.COLOR_TEXT_SECONDARY)
+                    textSize = 10f
+                    paint.isFakeBoldText = true
+                    setPadding(OverlayUiHelper.dp(context, 4f), 0, 0, OverlayUiHelper.dp(context, 5f))
                 },
             )
+            aiActions.forEachIndexed { idx, spec ->
+                addPanelRow(allItemsContainer, spec, bottomGap = if (idx < aiActions.lastIndex) 7f else 10f)
+            }
+        }
+
+        footerActions.forEachIndexed { idx, spec ->
+            addPanelRow(allItemsContainer, spec, bottomGap = if (idx < footerActions.lastIndex) 7f else 0f)
         }
 
         val size = OverlayUiHelper.screenSize(windowManager)
+        val scrollContainer = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            addView(allItemsContainer)
+        }
+        val maxPanelContentHeight = (size.y * 0.68f).toInt()
+        panelCard.addView(
+            scrollContainer,
+            LinearLayout.LayoutParams(
+                OverlayUiHelper.dp(context, 174f),
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                height = LinearLayout.LayoutParams.WRAP_CONTENT
+            },
+        )
+
+        // Batasi tinggi agar panel tetap nyaman discroll bila pengguna menyematkan banyak AI.
         val panelLp = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
             FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -305,10 +413,21 @@ class EdgePanelController(
             gravity = (if (isRight) Gravity.END else Gravity.START) or Gravity.TOP
             marginEnd = if (isRight) OverlayUiHelper.dp(context, 12f) else 0
             marginStart = if (!isRight) OverlayUiHelper.dp(context, 12f) else 0
-            topMargin = (size.y * (settings.verticalPosition - 0.24f)).toInt()
-                .coerceIn(OverlayUiHelper.dp(context, 72f), (size.y - OverlayUiHelper.dp(context, 420f)).coerceAtLeast(72))
+            val estimatedTop = (size.y * (settings.verticalPosition - 0.28f)).toInt()
+            topMargin = estimatedTop.coerceIn(
+                OverlayUiHelper.dp(context, 56f),
+                (size.y - maxPanelContentHeight - OverlayUiHelper.dp(context, 48f)).coerceAtLeast(56),
+            )
         }
         scrim.addView(panelCard, panelLp)
+        panelCard.post {
+            val maxCardH = (size.y * 0.72f).toInt()
+            if (panelCard.height > maxCardH) {
+                panelCard.layoutParams = (panelCard.layoutParams as FrameLayout.LayoutParams).apply {
+                    height = maxCardH
+                }
+            }
+        }
 
         val scrimParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -323,7 +442,6 @@ class EdgePanelController(
             windowManager.addView(scrim, scrimParams)
             panelScrimView = scrim
 
-            // Animasi masuk halus dari tepi layar
             val startOffset = if (isRight) OverlayUiHelper.dpF(context, 180f) else -OverlayUiHelper.dpF(context, 180f)
             panelCard.translationX = startOffset
             panelCard.alpha = 0f
@@ -338,17 +456,31 @@ class EdgePanelController(
         }
     }
 
+    private fun addPanelRow(parent: LinearLayout, spec: PanelButtonSpec, bottomGap: Float) {
+        parent.addView(
+            buildActionButton(spec),
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                if (bottomGap > 0f) {
+                    bottomMargin = OverlayUiHelper.dp(context, bottomGap)
+                }
+            },
+        )
+    }
+
     private fun buildActionButton(spec: PanelButtonSpec): LinearLayout =
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = OverlayUiHelper.dp(context, 48f)
-            val padH = OverlayUiHelper.dp(context, 12f)
-            val padV = OverlayUiHelper.dp(context, 8f)
+            val padH = OverlayUiHelper.dp(context, 10f)
+            val padV = OverlayUiHelper.dp(context, 7f)
             setPadding(padH, padV, padH, padV)
             background = OverlayUiHelper.roundedBox(
                 fillColor = OverlayUiHelper.COLOR_CARD,
-                cornerRadiusPx = OverlayUiHelper.dpF(context, 16f),
+                cornerRadiusPx = OverlayUiHelper.dpF(context, 15f),
                 strokeColor = OverlayUiHelper.COLOR_BORDER,
                 strokeWidthPx = OverlayUiHelper.dp(context, 0.8f),
             )
@@ -356,22 +488,39 @@ class EdgePanelController(
 
             val iconBadge = FrameLayout(context).apply {
                 background = OverlayUiHelper.roundedBox(
-                    fillColor = Color.argb(40, Color.red(spec.accentColor), Color.green(spec.accentColor), Color.blue(spec.accentColor)),
+                    fillColor = Color.argb(38, Color.red(spec.accentColor), Color.green(spec.accentColor), Color.blue(spec.accentColor)),
                     cornerRadiusPx = OverlayUiHelper.dpF(context, 10f),
                 )
-                val icon = ImageView(context).apply {
-                    setImageResource(spec.iconRes)
-                    setColorFilter(spec.accentColor)
-                    contentDescription = spec.label
+                if (spec.badgeText != null) {
+                    addView(
+                        TextView(context).apply {
+                            text = spec.badgeText
+                            setTextColor(spec.accentColor)
+                            textSize = 11f
+                            paint.isFakeBoldText = true
+                            gravity = Gravity.CENTER
+                        },
+                        FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.WRAP_CONTENT,
+                            FrameLayout.LayoutParams.WRAP_CONTENT,
+                            Gravity.CENTER,
+                        ),
+                    )
+                } else if (spec.iconRes != null) {
+                    val icon = ImageView(context).apply {
+                        setImageResource(spec.iconRes)
+                        setColorFilter(spec.accentColor)
+                        contentDescription = spec.label
+                    }
+                    addView(
+                        icon,
+                        FrameLayout.LayoutParams(
+                            OverlayUiHelper.dp(context, 18f),
+                            OverlayUiHelper.dp(context, 18f),
+                            Gravity.CENTER,
+                        ),
+                    )
                 }
-                addView(
-                    icon,
-                    FrameLayout.LayoutParams(
-                        OverlayUiHelper.dp(context, 18f),
-                        OverlayUiHelper.dp(context, 18f),
-                        Gravity.CENTER,
-                    ),
-                )
             }
 
             addView(
@@ -387,6 +536,7 @@ class EdgePanelController(
                     setTextColor(OverlayUiHelper.COLOR_TEXT_PRIMARY)
                     textSize = 13f
                     paint.isFakeBoldText = true
+                    maxLines = 1
                 },
             )
         }
@@ -410,9 +560,10 @@ class EdgePanelController(
     }
 
     private data class PanelButtonSpec(
-        val iconRes: Int,
         val label: String,
         val accentColor: Int,
+        val iconRes: Int? = null,
+        val badgeText: String? = null,
         val onClick: () -> Unit,
     )
 }

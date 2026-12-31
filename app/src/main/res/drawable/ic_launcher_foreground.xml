@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_scanmelayang_icon"
+        android:drawable="@drawable/ic_hafid_classic_1798715888039"
         android:gravity="center" />
 </layer-list>

@@ -7,36 +7,39 @@ import com.example.service.ScanMelayangAccessibilityService
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
-enum class ScanTarget(
-    val label: String,
-    val description: String,
-    val requiresWebView: Boolean,
+sealed class ScanTarget(
+    open val id: String,
+    open val label: String,
+    open val description: String,
+    open val requiresWebView: Boolean,
 ) {
-    GOOGLE(
+    data object Google : ScanTarget(
+        id = "google",
         label = "Scan Google",
         description = "Cari teks hasil scan di Google Search",
         requiresWebView = true,
-    ),
-    COPY_SHARE(
+    )
+
+    data object CopyShare : ScanTarget(
+        id = "copy_share",
         label = "Scan Teks",
         description = "Salin atau bagikan teks hasil baca",
         requiresWebView = false,
-    ),
-    GOOGLE_AI(
+    )
+
+    data object GoogleAi : ScanTarget(
+        id = "google_ai",
         label = "Google AI",
         description = "Buka Mode AI Google (udm=50)",
         requiresWebView = true,
-    ),
-    CHATGPT(
-        label = "Scan ChatGPT",
-        description = "Kirim teks ke ChatGPT (auto salin clipboard)",
+    )
+
+    data class Ai(val provider: AiProvider) : ScanTarget(
+        id = "ai_${provider.id}",
+        label = provider.shortLabel,
+        description = provider.description,
         requiresWebView = true,
-    ),
-    GEMINI_AI(
-        label = "AI Gemini",
-        description = "Search Grounding & High Thinking di aplikasi",
-        requiresWebView = false,
-    ),
+    )
 }
 
 object ScanUrlBuilder {
@@ -44,10 +47,10 @@ object ScanUrlBuilder {
         val cleaned = rawQuery.trim()
         val encoded = URLEncoder.encode(cleaned, StandardCharsets.UTF_8.name())
         return when (target) {
-            ScanTarget.GOOGLE -> "https://www.google.com/search?q=$encoded"
-            ScanTarget.GOOGLE_AI -> "https://www.google.com/search?udm=50&q=$encoded"
-            ScanTarget.CHATGPT -> "https://chatgpt.com/?q=$encoded"
-            ScanTarget.COPY_SHARE, ScanTarget.GEMINI_AI -> "https://www.google.com/search?q=$encoded"
+            ScanTarget.Google -> "https://www.google.com/search?q=$encoded"
+            ScanTarget.GoogleAi -> "https://www.google.com/search?udm=50&q=$encoded"
+            ScanTarget.CopyShare -> "https://www.google.com/search?q=$encoded"
+            is ScanTarget.Ai -> AiUrlHelper.buildUrl(target.provider, cleaned)
         }
     }
 }
@@ -65,14 +68,15 @@ object AccessibilityHelper {
     }
 }
 
-object AiBridge {
+object AppBridge {
     const val EXTRA_INITIAL_PROMPT = "extra_initial_prompt"
-    const val EXTRA_AI_MODE = "extra_ai_mode"
-    const val MODE_SEARCH = "search"
-    const val MODE_THINK = "think"
     const val EXTRA_OPEN_TAB = "extra_open_tab"
+    const val EXTRA_OPEN_FALLBACK_SCAN = "extra_open_fallback_scan"
+    const val EXTRA_OPEN_FALLBACK_PANEL = "extra_open_fallback_panel"
+    const val EXTRA_FALLBACK_REASON = "extra_fallback_reason"
     const val TAB_HOME = "home"
     const val TAB_AI = "ai"
+    const val TAB_GAMES = "games"
     const val TAB_SETTINGS = "settings"
     const val TAB_GUIDE = "guide"
 }

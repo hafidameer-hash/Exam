@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "ScanMelayang"
+rootProject.name = "Hafid"
 
 include(":app")

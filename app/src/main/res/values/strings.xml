@@ -1,10 +1,10 @@
 <resources>
-    <string name="app_name">ScanMelayang</string>
-    <string name="accessibility_service_description">ScanMelayang hanya mengambil tangkapan layar di memori ketika Anda menekan tombol Scan pada panel tepi. Gambar tidak disimpan ke galeri dan tidak ada pemindaian latar belakang. Pembacaan teks berjalan di perangkat memakai ML Kit.</string>
+    <string name="app_name">Hafid</string>
+    <string name="accessibility_service_description">Hafid hanya mengambil tangkapan layar di memori ketika Anda menekan tombol Scan pada panel tepi. Gambar tidak disimpan ke galeri dan tidak ada pemindaian latar belakang. Pembacaan teks berjalan di perangkat memakai ML Kit.</string>
 
     <!-- Navigasi Utama -->
     <string name="nav_home">Beranda</string>
-    <string name="nav_ai">AI Cepat</string>
+    <string name="nav_ai">Daftar AI</string>
     <string name="nav_settings">Panel</string>
     <string name="nav_guide">Panduan</string>
 
@@ -12,7 +12,7 @@
     <string name="service_status_active">Layanan Aksesibilitas Aktif</string>
     <string name="service_status_inactive">Layanan Aksesibilitas Belum Aktif</string>
     <string name="service_status_active_desc">Pegangan panel tepi siap digunakan di layar mana pun tanpa izin SYSTEM_ALERT_WINDOW.</string>
-    <string name="service_status_inactive_desc">Aktifkan ScanMelayang di Setelan Aksesibilitas agar panel tepi dan zona scan dapat muncul.</string>
+    <string name="service_status_inactive_desc">Aktifkan Hafid di Setelan Aksesibilitas agar panel tepi dan zona scan dapat muncul.</string>
     <string name="btn_open_accessibility">Buka Aksesibilitas</string>
     <string name="btn_open_app_info">Buka Info Aplikasi</string>
     <string name="btn_test_scan">Uji Panel Tepi</string>
@@ -22,7 +22,9 @@
     <string name="action_scan_copy">Scan Teks</string>
     <string name="action_google_ai">Google AI</string>
     <string name="action_chatgpt">ChatGPT</string>
-    <string name="action_gemini_ai">AI Gemini</string>
+    <string name="action_claude">Claude</string>
+    <string name="action_deepseek">DeepSeek</string>
+    <string name="action_manage_ai">Kelola AI</string>
     <string name="action_settings">Pengaturan</string>
 
     <!-- Zona Scan & OCR -->
@@ -38,7 +40,7 @@
     <string name="btn_retry">Coba Lagi</string>
     <string name="ocr_no_text_title">Tidak ada teks terdeteksi</string>
     <string name="ocr_no_text_desc">Potongan zona ini tampaknya berisi gambar, ikon, atau simbol tanpa teks yang jelas. Anda dapat mengirim potongan sementara ini ke Google Lens.</string>
-    <string name="ocr_secure_screen">Layar ini dilindungi (FLAG_SECURE) sehingga tidak bisa di-scan. ScanMelayang menghormati perlindungan sistem dan tidak mencoba menembusnya.</string>
+    <string name="ocr_secure_screen">Layar ini dilindungi (FLAG_SECURE) sehingga tidak bisa di-scan. Hafid menghormati perlindungan sistem dan tidak mencoba menembusnya.</string>
     <string name="ocr_screenshot_failed">Gagal mengambil tangkapan layar sementara. Pastikan layanan aksesibilitas aktif lalu coba lagi.</string>
     <string name="ocr_edit_title">Periksa Teks Hasil Scan</string>
     <string name="ocr_edit_hint">Edit teks di sini sebelum dikirim…</string>
@@ -47,15 +49,13 @@
     <string name="offline_title">Tidak ada koneksi internet</string>
     <string name="offline_desc">Sambungkan Wi-Fi atau data seluler untuk memuat hasil pencarian di jendela mengambang.</string>
 
-    <!-- AI Cepat -->
-    <string name="ai_tab_title">AI Cepat &amp; Riset</string>
-    <string name="ai_mode_search">Cari Web (Search)</string>
-    <string name="ai_mode_think">Berpikir Mendalam</string>
-    <string name="ai_prompt_hint">Tulis pertanyaan atau teks hasil scan…</string>
-    <string name="ai_send">Kirim ke Gemini</string>
-    <string name="ai_sources_title">Sumber Web</string>
-    <string name="ai_empty_title">Siap membantu memahami isi layar</string>
-    <string name="ai_empty_desc">Pilih Cari Web untuk info terbaru dengan Google Search Grounding, atau Berpikir Mendalam untuk analisis soal &amp; masalah kompleks.</string>
+    <!-- Daftar AI -->
+    <string name="ai_tab_title">Daftar AI</string>
+    <string name="ai_add_custom">Tambah AI</string>
+    <string name="ai_prompt_hint">Tulis pertanyaan atau teks scan (opsional)…</string>
+    <string name="ai_search_hint">Cari Claude, DeepSeek, Perplexity, atau AI kustom…</string>
+    <string name="ai_empty_title">Belum ada AI kustom</string>
+    <string name="ai_empty_desc">Tambahkan layanan AI favorit Anda dengan URL HTTPS sendiri.</string>
 
     <!-- Pengaturan Panel -->
     <string name="settings_title">Kustomisasi Panel Tepi</string>
